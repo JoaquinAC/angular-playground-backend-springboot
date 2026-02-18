@@ -1,47 +1,70 @@
 package com.example.playgroundAngular.Controller;
 
 import com.example.playgroundAngular.Entity.User;
-import com.example.playgroundAngular.service.impl.UserService;
+import com.example.playgroundAngular.dto.*;
+import com.example.playgroundAngular.security.JwtAuthenticationFilter;
+import com.example.playgroundAngular.service.JwtService;
+import com.example.playgroundAngular.service.UserService;
+import com.example.playgroundAngular.service.impl.UserServiceImpl;
+import jakarta.validation.Valid;
+import lombok.NoArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/*
- * @RestController
- * Combina @Controller + @ResponseBody
- * Devuelve JSON automáticamente
- */
 @RestController
-
-/*
- * Ruta base del controlador
- */
 @RequestMapping("/api/auth")
 public class AuthController {
 
     private final UserService userService;
+    private final AuthenticationManager authenticationManager;
+    private final JwtService jwtService;
 
-    // Inyección por constructor
-    public AuthController(UserService userService) {
+    public AuthController(UserService userService , AuthenticationManager authenticationManager,JwtService jwtService) {
         this.userService = userService;
+        this.authenticationManager = authenticationManager;
+        this.jwtService= jwtService;
     }
 
-    /*
-     * Endpoint para registrar usuario
-     *
-     * POST /api/auth/register
-     */
     @PostMapping("/register")
-    public ResponseEntity<User> register(@RequestBody User request) {
+    public ResponseEntity<UserResponse> register(
+            @Valid @RequestBody RegisterRequest request) {
 
         User createdUser = userService.register(
-                request.getUsername(),
-                request.getEmail(),
-                request.getPassword()
+                request.username(),
+                request.email(),
+                request.password()
         );
 
-        return ResponseEntity.ok(createdUser);
+        UserResponse response = new UserResponse(
+                createdUser.getId(),
+                createdUser.getUsername(),
+                createdUser.getEmail(),
+                createdUser.getRole(),
+                createdUser.getCreatedAt()
+        );
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PostMapping("/login")
+    public ResponseEntity<?> login(@RequestBody AuthRequest request) {
+
+        authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(
+                        request.getUsername(),
+                        request.getPassword()
+                )
+        );
+
+        String token = jwtService.generateToken(request.getUsername());
+
+        return ResponseEntity.ok(new AuthResponse(token));
     }
 }
+

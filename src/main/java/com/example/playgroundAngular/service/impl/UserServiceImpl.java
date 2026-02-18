@@ -1,21 +1,23 @@
 package com.example.playgroundAngular.service.impl;
 import com.example.playgroundAngular.Entity.User;
 import com.example.playgroundAngular.repository.UserRepository;
-import com.example.playgroundAngular.service.UserServiceDTO;
+import com.example.playgroundAngular.service.UserService;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Optional;
 
 @Service
-public class UserService implements UserServiceDTO {
+public class UserServiceImpl implements UserService {
     private final UserRepository userRepository;
-
+    private final PasswordEncoder passwordEncoder;
     /*
      * Inyección por constructor (mejor práctica).
      */
-    public UserService(UserRepository userRepository) {
+    public UserServiceImpl(UserRepository userRepository , PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
     @Override
@@ -37,7 +39,7 @@ public class UserService implements UserServiceDTO {
         User user = new User(
                 username,
                 email,
-                rawPassword,
+                passwordEncoder.encode(rawPassword),
                 "ROLE_USER"
         );
 
