@@ -2,6 +2,7 @@ package com.example.playgroundAngular.Controller;
 
 import com.example.playgroundAngular.Entity.User;
 import com.example.playgroundAngular.dto.*;
+import com.example.playgroundAngular.repository.UserRepository;
 import com.example.playgroundAngular.security.JwtAuthenticationFilter;
 import com.example.playgroundAngular.service.JwtService;
 import com.example.playgroundAngular.service.UserService;
@@ -23,12 +24,14 @@ public class AuthController {
 
     private final UserService userService;
     private final AuthenticationManager authenticationManager;
+    private final UserRepository userRepository;
     private final JwtService jwtService;
 
-    public AuthController(UserService userService , AuthenticationManager authenticationManager,JwtService jwtService) {
+    public AuthController(UserService userService , AuthenticationManager authenticationManager,JwtService jwtService,UserRepository userRepository ) {
         this.userService = userService;
         this.authenticationManager = authenticationManager;
         this.jwtService= jwtService;
+        this.userRepository = userRepository;
     }
 
     @PostMapping("/register")
@@ -62,9 +65,16 @@ public class AuthController {
                 )
         );
 
-        String token = jwtService.generateToken(request.getUsername());
+        User user = userRepository.findByEmail(request.getUsername())
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        String token = jwtService.generateToken(
+                user.getEmail(),
+                user.getRole()
+        );
 
         return ResponseEntity.ok(new AuthResponse(token));
     }
+
 }
 
