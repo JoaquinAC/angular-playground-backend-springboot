@@ -1,5 +1,8 @@
 package com.example.playgroundAngular.service.impl;
 import com.example.playgroundAngular.Entity.User;
+import com.example.playgroundAngular.domain.Role;
+import com.example.playgroundAngular.exception.UserAlreadyExistsException;
+import com.example.playgroundAngular.exception.UserNotFoundException;
 import com.example.playgroundAngular.repository.UserRepository;
 import com.example.playgroundAngular.service.UserService;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -26,11 +29,11 @@ public class UserServiceImpl implements UserService {
         // 1️⃣ Validar duplicados
 
         if (userRepository.existsByEmail(email)) {
-            throw new IllegalArgumentException("Email already in use");
+            throw new UserAlreadyExistsException("Email already in use");
         }
 
         if (userRepository.existsByUsername(username)) {
-            throw new IllegalArgumentException("Username already in use");
+            throw new UserAlreadyExistsException("Username already in use");
         }
 
         // 2️⃣ Por ahora guardamos password tal cual (SIN encriptar todavía)
@@ -40,7 +43,7 @@ public class UserServiceImpl implements UserService {
                 username,
                 email,
                 passwordEncoder.encode(rawPassword),
-                "ROLE_USER"
+                Role.GUEST
         );
 
         // 3️⃣ Persistir en base de datos
@@ -61,7 +64,7 @@ public class UserServiceImpl implements UserService {
     public User update(Long id, User updatedUser) {
 
         User existingUser = userRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new UserNotFoundException("User not found"));
 
         existingUser.setUsername(updatedUser.getUsername());
         existingUser.setEmail(updatedUser.getEmail());
@@ -74,7 +77,7 @@ public class UserServiceImpl implements UserService {
     @Override
     public void delete(Long id) {
         if (!userRepository.existsById(id)) {
-            throw new RuntimeException("User not found");
+            throw new UserNotFoundException("User not found");
         }
 
         userRepository.deleteById(id);

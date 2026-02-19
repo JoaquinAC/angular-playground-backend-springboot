@@ -1,4 +1,4 @@
-package com.example.playgroundAngular.config;
+package com.example.playgroundAngular.security;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;

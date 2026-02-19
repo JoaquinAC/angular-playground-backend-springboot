@@ -1,4 +1,4 @@
-package com.example.playgroundAngular.service;
+package com.example.playgroundAngular.security;
 
 import org.springframework.stereotype.Service;
 import io.jsonwebtoken.io.Decoders;
@@ -6,15 +6,12 @@ import java.security.Key;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
-import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
-import org.springframework.stereotype.Service;
-import java.security.Key;
+
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
-import java.util.Base64;
 
 @Service
 public class JwtService {

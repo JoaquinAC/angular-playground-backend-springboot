@@ -1,4 +1,5 @@
 package com.example.playgroundAngular.Entity;
+import com.example.playgroundAngular.domain.Role;
 import jakarta.persistence.*;
 import lombok.Setter;
 
@@ -32,8 +33,9 @@ public class User {
     private String password;
 
     @Setter
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
-    private String role;
+    private Role role;
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -42,7 +44,7 @@ public class User {
         // Constructor vacío requerido por JPA
     }
 
-    public User(String username, String email, String password, String role) {
+    public User(String username, String email, String password, Role role) {
         this.username = username;
         this.email = email;
         this.password = password;
@@ -76,7 +78,7 @@ public class User {
         return password;
     }
 
-    public String getRole() {
+    public Role getRole() {
         return role;
     }
 

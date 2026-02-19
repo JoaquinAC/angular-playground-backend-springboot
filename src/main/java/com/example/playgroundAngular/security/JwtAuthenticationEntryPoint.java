@@ -1,5 +1,4 @@
-package com.example.playgroundAngular.config;
-import jakarta.servlet.ServletException;
+package com.example.playgroundAngular.security;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
