@@ -5,6 +5,8 @@ import com.example.playgroundAngular.exception.UserAlreadyExistsException;
 import com.example.playgroundAngular.exception.UserNotFoundException;
 import com.example.playgroundAngular.repository.UserRepository;
 import com.example.playgroundAngular.service.UserService;
+import jakarta.transaction.Transactional;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -24,10 +26,14 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    @Transactional
     public User register(String username, String email, String rawPassword) {
 
-        // 1️⃣ Validar duplicados
+        // 🔹 1. Normalización
+        username = username.trim();
+        email = email.trim().toLowerCase();
 
+        // 🔹 2. Validaciones preventivas (fail fast)
         if (userRepository.existsByEmail(email)) {
             throw new UserAlreadyExistsException("Email already in use");
         }
@@ -36,18 +42,23 @@ public class UserServiceImpl implements UserService {
             throw new UserAlreadyExistsException("Username already in use");
         }
 
-        // 2️⃣ Por ahora guardamos password tal cual (SIN encriptar todavía)
-        // Luego lo reemplazaremos por BCrypt.
+        try {
+            // 🔹 3. Crear usuario
+            User user = new User(
+                    username,
+                    email,
+                    passwordEncoder.encode(rawPassword),
+                    Role.GUEST
+            );
 
-        User user = new User(
-                username,
-                email,
-                passwordEncoder.encode(rawPassword),
-                Role.GUEST
-        );
+            // 🔹 4. Guardar (operación atómica dentro de la transacción)
+            return userRepository.save(user);
 
-        // 3️⃣ Persistir en base de datos
-        return userRepository.save(user);
+        } catch (DataIntegrityViolationException ex) {
+
+            // 🔹 5. Protección final por si otra transacción insertó al mismo tiempo
+            throw new UserAlreadyExistsException("User already exists");
+        }
     }
 
     @Override
