@@ -30,7 +30,13 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<?> handleGeneric(Exception ex) {
-        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Unexpected error");
+
+        ex.printStackTrace(); // 👈 esto es clave
+
+        return buildResponse(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                ex.getClass().getName() + " - " + ex.getMessage()
+        );
     }
 
     // Este metodo se ejecuta automáticamente cuando falla una validación

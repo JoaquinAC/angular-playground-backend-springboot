@@ -51,7 +51,6 @@ public class AuthController {
                 request.getUsername(),
                 request.getPassword()
         );
-
         return ResponseEntity.ok(new AuthResponse(token));
     }
 

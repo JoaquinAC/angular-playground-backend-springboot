@@ -13,5 +13,5 @@ logging:
     org.springframework.security: DEBUG
 
 jwt:
-  secret: ZHVtbXktc2VjcmV0LWtleS1mb3ItZGV2
+  secret: 412f34bc93f045f664cbc575e9a7db481b2b8b8f8c469269dfda9bdba38364cc
   expiration: 900000

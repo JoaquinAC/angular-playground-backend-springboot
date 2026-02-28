@@ -25,6 +25,8 @@ public class JwtService {
 
     private Key getSignInKey() {
         byte[] keyBytes = Decoders.BASE64.decode(secretKey);
+
+        System.out.println("Key length: " + keyBytes.length);
         return Keys.hmacShaKeyFor(keyBytes);
     }
 
