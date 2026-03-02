@@ -1,0 +1,439 @@
+diff --git a/src/main/java/com/example/playgroundAngular/Controller/UserController.java b/src/main/java/com/example/playgroundAngular/Controller/UserController.java
+index e8100d9a5d6d933645aef0da988a3bdeaad226a0..f5594dd9c468f8d5755ee9d6ae2c8a3214cd0cc8 100644
+--- a/src/main/java/com/example/playgroundAngular/Controller/UserController.java
++++ b/src/main/java/com/example/playgroundAngular/Controller/UserController.java
+@@ -1,134 +1,114 @@
+ package com.example.playgroundAngular.Controller;
+ 
+ import com.example.playgroundAngular.Entity.User;
+ import com.example.playgroundAngular.dto.ChangePasswordRequest;
+ import com.example.playgroundAngular.dto.UserResponse;
+ import com.example.playgroundAngular.dto.UserUpdateRequest;
+ import com.example.playgroundAngular.mapper.UserMapper;
+ import com.example.playgroundAngular.service.UserService;
+ import jakarta.validation.Valid;
+ import lombok.RequiredArgsConstructor;
++import org.springframework.http.ResponseEntity;
+ import org.springframework.security.access.prepost.PreAuthorize;
+ import org.springframework.security.core.Authentication;
+-import org.springframework.http.HttpStatus;
+-import org.springframework.http.ResponseEntity;
++import org.springframework.security.core.GrantedAuthority;
+ import org.springframework.web.bind.annotation.*;
+ 
+ import java.util.List;
+-import java.util.stream.Collectors;
+ 
+ @RequiredArgsConstructor
+ @RestController
+ @RequestMapping("/api/users")
+ public class UserController {
+ 
+     private final UserService userService;
+ 
+-    // Helper para saber si es ADMIN
+-    private boolean isAdmin(Authentication authentication) {
+-        return authentication.getAuthorities()
+-                .stream()
+-                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+-    }
+-
+     // -------------------------------
+     // 1️⃣ Listar usuarios (solo ADMIN)
+     // -------------------------------
+     @PreAuthorize("hasRole('ADMIN')")
+     @GetMapping
+     public ResponseEntity<List<UserResponse>> listUsers() {
+-
+         List<UserResponse> users = userService.getAllUsers()
+                 .stream()
+                 .map(UserMapper::toResponse)
+-                .collect(Collectors.toList());
++                .toList();
+ 
+         return ResponseEntity.ok(users);
+     }
+ 
+     // --------------------------------
+     // 2️⃣ Ver usuario por ID
+     // --------------------------------
+     @GetMapping("/{id}")
+     public ResponseEntity<UserResponse> getUser(
+             @PathVariable Long id,
+             Authentication authentication) {
+ 
+-        String role = authentication.getAuthorities()
+-                .stream()
+-                .map(auth -> auth.getAuthority())
+-                .findFirst()
+-                .orElse("")
+-                .replace("ROLE_", "");
+-        String username = authentication.getName();
+-
+-        User user = userService.getUserById(id, username, role);
++        User user = userService.getUserById(
++                id,
++                authentication.getName(),
++                extractCurrentRole(authentication)
++        );
+ 
+         return ResponseEntity.ok(UserMapper.toResponse(user));
+     }
+ 
+     // --------------------------------
+     // 3️⃣ Actualizar perfil
+     // --------------------------------
+     @PutMapping("/{id}")
+     public ResponseEntity<UserResponse> updateUser(
+             @PathVariable Long id,
+             @Valid @RequestBody UserUpdateRequest request,
+             Authentication authentication) {
+ 
+-        String role = authentication.getAuthorities()
+-                .stream()
+-                .map(auth -> auth.getAuthority())
+-                .findFirst()
+-                .orElse("")
+-                .replace("ROLE_", "");
+-        String username = authentication.getName();
+-
+-        User updatedUser = userService.updateUser(id, request, username, role);
++        User updatedUser = userService.updateUser(
++                id,
++                request,
++                authentication.getName(),
++                extractCurrentRole(authentication)
++        );
+ 
+         return ResponseEntity.ok(UserMapper.toResponse(updatedUser));
+     }
+ 
+     // --------------------------------
+     // 4️⃣ Cambiar contraseña
+     // --------------------------------
+     @PatchMapping("/{id}/password")
+     public ResponseEntity<Void> changePassword(
+             @PathVariable Long id,
+             @Valid @RequestBody ChangePasswordRequest request,
+             Authentication authentication) {
+ 
+-        String role = authentication.getAuthorities()
+-                .stream()
+-                .map(auth -> auth.getAuthority())
+-                .findFirst()
+-                .orElse("")
+-                .replace("ROLE_", "");
+-        String username = authentication.getName();
+-
+-        userService.changePassword(id, request, username, role);
++        userService.changePassword(
++                id,
++                request,
++                authentication.getName(),
++                extractCurrentRole(authentication)
++        );
+ 
+         return ResponseEntity.noContent().build();
+     }
+ 
+     // --------------------------------
+     // 5️⃣ Eliminar usuario (solo ADMIN)
+     // --------------------------------
++    @PreAuthorize("hasRole('ADMIN')")
+     @DeleteMapping("/{id}")
+-    public ResponseEntity<Void> deleteUser(
+-            @PathVariable Long id,
+-            Authentication authentication) {
++    public ResponseEntity<Void> deleteUser(@PathVariable Long id) {
++        userService.deleteUser(id, "ADMIN");
++        return ResponseEntity.noContent().build();
++    }
+ 
+-        String role = authentication.getAuthorities()
++    private String extractCurrentRole(Authentication authentication) {
++        return authentication.getAuthorities()
+                 .stream()
+-                .map(auth -> auth.getAuthority())
++                .map(GrantedAuthority::getAuthority)
++                .filter(authority -> authority.startsWith("ROLE_"))
+                 .findFirst()
+-                .orElse("")
+-                .replace("ROLE_", "");
+-
+-        userService.deleteUser(id, role);
+-
+-        return ResponseEntity.noContent().build();
++                .map(authority -> authority.substring("ROLE_".length()))
++                .orElse("GUEST");
+     }
+-
+ }
+diff --git a/src/main/java/com/example/playgroundAngular/security/CustomUserDetails.java b/src/main/java/com/example/playgroundAngular/security/CustomUserDetails.java
+index da7d4602f2dc0f4e9d7e9a8758b30f373cc529f5..fc14f76136b05fe9c7d4e1e2d22e28cdfa5107d4 100644
+--- a/src/main/java/com/example/playgroundAngular/security/CustomUserDetails.java
++++ b/src/main/java/com/example/playgroundAngular/security/CustomUserDetails.java
+@@ -1,48 +1,48 @@
+ package com.example.playgroundAngular.security;
+ 
+ import com.example.playgroundAngular.Entity.User;
+ import lombok.Getter;
+ import org.springframework.security.core.GrantedAuthority;
+ import org.springframework.security.core.authority.SimpleGrantedAuthority;
+ import org.springframework.security.core.userdetails.UserDetails;
+ 
+ import java.util.Collection;
+ import java.util.List;
+ 
+ @Getter
+ public class CustomUserDetails implements UserDetails {
+ 
+         private final User user;
+ 
+         public CustomUserDetails(User user) {
+             this.user = user;
+         }
+ 
+         @Override
+         public Collection<? extends GrantedAuthority> getAuthorities() {
+-            return List.of(new SimpleGrantedAuthority(user.getRole().name()));
++            return List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()));
+         }
+ 
+         @Override
+         public String getPassword() {
+             return user.getPassword();
+         }
+ 
+         @Override
+         public String getUsername() {
+             return user.getEmail(); // login por email
+         }
+ 
+         @Override
+         public boolean isAccountNonExpired() { return true; }
+ 
+         @Override
+         public boolean isAccountNonLocked() { return true; }
+ 
+         @Override
+         public boolean isCredentialsNonExpired() { return true; }
+ 
+         @Override
+         public boolean isEnabled() { return true; }
+ 
+ }
+diff --git a/src/main/java/com/example/playgroundAngular/security/SecurityConfig.java b/src/main/java/com/example/playgroundAngular/security/SecurityConfig.java
+index 7d6c84c8ec6313c3f0a4430c0ca351dfd6c3ab11..a5e82e4b7e33065447def58b4e1e14ae30de2985 100644
+--- a/src/main/java/com/example/playgroundAngular/security/SecurityConfig.java
++++ b/src/main/java/com/example/playgroundAngular/security/SecurityConfig.java
+@@ -55,35 +55,35 @@ public class SecurityConfig {
+                 .cors(Customizer.withDefaults())
+                 .csrf(csrf -> csrf.disable())
+                 .sessionManagement(session ->
+                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                 )
+                 .exceptionHandling(ex -> ex
+                         .authenticationEntryPoint(authenticationEntryPoint)
+                         .accessDeniedHandler(accessDeniedHandler)
+                 )
+                 .authorizeHttpRequests(auth -> auth
+                         .requestMatchers(
+                                 "/api/auth/login",
+                                 "/api/auth/register"
+                         ).permitAll()
+                         .requestMatchers("/admin/**").hasRole("ADMIN")
+                         .anyRequest().authenticated()
+                 )
+                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                 .build();
+     }
+ 
+     @Bean
+     public CorsConfigurationSource corsConfigurationSource() {
+         CorsConfiguration config = new CorsConfiguration();
+         config.setAllowedOrigins(List.of("http://localhost:4200"));
+-        config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE"));
++        config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE"));
+         config.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+         config.setAllowCredentials(false);
+ 
+         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+         source.registerCorsConfiguration("/**", config);
+         return source;
+     }
+ 
+ }
+diff --git a/src/main/java/com/example/playgroundAngular/service/UserService.java b/src/main/java/com/example/playgroundAngular/service/UserService.java
+index 67e02031e1ae23baa7cafc60877d201252963374..dccbf606fc4d5fea9e36d69f91608a8ff400f7ab 100644
+--- a/src/main/java/com/example/playgroundAngular/service/UserService.java
++++ b/src/main/java/com/example/playgroundAngular/service/UserService.java
+@@ -1,22 +1,21 @@
+ package com.example.playgroundAngular.service;
+ 
+ import com.example.playgroundAngular.Entity.User;
+ import com.example.playgroundAngular.dto.ChangePasswordRequest;
+ import com.example.playgroundAngular.dto.UserUpdateRequest;
+ 
+ import java.util.List;
+-import java.util.Optional;
+ 
+ public interface UserService {
+     User register(String username, String email, String rawPassword);
+ 
+     List<User> getAllUsers(); // solo ADMIN
+ 
+-    User getUserById(Long id, String currentUsername, String currentRole);
++    User getUserById(Long id, String currentUserEmail, String currentRole);
+ 
+-    User updateUser(Long id, UserUpdateRequest request, String currentUsername, String currentRole);
++    User updateUser(Long id, UserUpdateRequest request, String currentUserEmail, String currentRole);
+ 
+-    void changePassword(Long id, ChangePasswordRequest request, String currentUsername, String currentRole);
++    void changePassword(Long id, ChangePasswordRequest request, String currentUserEmail, String currentRole);
+ 
+     void deleteUser(Long id, String currentRole);
+ }
+diff --git a/src/main/java/com/example/playgroundAngular/service/impl/UserServiceImpl.java b/src/main/java/com/example/playgroundAngular/service/impl/UserServiceImpl.java
+index f5561bbd34051f32a950024398a00b60ba56d475..b5d60d5073749bf8373e1da5e7ba5f27a2b55614 100644
+--- a/src/main/java/com/example/playgroundAngular/service/impl/UserServiceImpl.java
++++ b/src/main/java/com/example/playgroundAngular/service/impl/UserServiceImpl.java
+@@ -48,82 +48,82 @@ public class UserServiceImpl implements UserService {
+         try {
+             // 🔹 3. Crear usuario
+             User user = new User(
+                     username,
+                     email,
+                     passwordEncoder.encode(rawPassword),
+                     Role.GUEST
+             );
+ 
+             // 🔹 4. Guardar (operación atómica dentro de la transacción)
+             return userRepository.save(user);
+ 
+         } catch (DataIntegrityViolationException ex) {
+ 
+             // 🔹 5. Protección final por si otra transacción insertó al mismo tiempo
+             throw new UserAlreadyExistsException("User already exists");
+         }
+     }
+ 
+     @Override
+     public List<User> getAllUsers() {
+         return userRepository.findAll(); // controlador controlará que sea ADMIN
+     }
+ 
+     @Override
+-    public User getUserById(Long id, String currentUsername, String currentRole) {
++    public User getUserById(Long id, String currentUserEmail, String currentRole) {
+         User user = userRepository.findById(id)
+                 .orElseThrow(() -> new UserNotFoundException("User not found"));
+ 
+         // control de acceso: propio usuario o ADMIN
+-        if (!currentRole.equals("ADMIN") && !user.getEmail().equals(currentUsername)) {
++        if (!"ADMIN".equals(currentRole) && !user.getEmail().equals(currentUserEmail)) {
+             throw new InvalidCredentialsException("Forbidden access");
+         }
+ 
+         return user;
+     }
+ 
+     @Override
+-    public User updateUser(Long id, UserUpdateRequest request, String currentUsername, String currentRole) {
+-        User user = getUserById(id, currentUsername, currentRole);
++    public User updateUser(Long id, UserUpdateRequest request, String currentUserEmail, String currentRole) {
++        User user = getUserById(id, currentUserEmail, currentRole);
+ 
+         // Validar unicidad de email y username
+         if (!user.getEmail().equals(request.email()) && userRepository.existsByEmail(request.email())) {
+             throw new UserAlreadyExistsException("Email already in use");
+         }
+ 
+         if (!user.getUsername().equals(request.username()) && userRepository.existsByUsername(request.username())) {
+             throw new UserAlreadyExistsException("Username already in use");
+         }
+ 
+         user.setEmail(request.email());
+         user.setUsername(request.username());
+ 
+         return userRepository.save(user);
+     }
+ 
+     @Override
+-    public void changePassword(Long id, ChangePasswordRequest request, String currentUsername, String currentRole) {
+-        User user = getUserById(id, currentUsername, currentRole);
++    public void changePassword(Long id, ChangePasswordRequest request, String currentUserEmail, String currentRole) {
++        User user = getUserById(id, currentUserEmail, currentRole);
+ 
+         // Validar contraseña actual
+         if (!passwordEncoder.matches(request.currentPassword(), user.getPassword())) {
+             throw new InvalidCredentialsException("Current password is incorrect");
+         }
+ 
+         // Guardar nueva contraseña encriptada
+         user.setPassword(passwordEncoder.encode(request.newPassword()));
+         userRepository.save(user);
+     }
+ 
+     @Override
+     public void deleteUser(Long id, String currentRole) {
+-        if (!currentRole.equals("ADMIN")) {
++        if (!"ADMIN".equals(currentRole)) {
+             throw new InvalidCredentialsException("Only ADMIN can delete users");
+         }
+ 
+         User user = userRepository.findById(id)
+                 .orElseThrow(() -> new UserNotFoundException("User not found"));
+ 
+         userRepository.delete(user);
+     }
+ }
+diff --git a/src/test/java/com/example/playgroundAngular/security/CustomUserDetailsServiceTest.java b/src/test/java/com/example/playgroundAngular/security/CustomUserDetailsServiceTest.java
+index d3b175291373aa167d57cd4947287434559f4b10..beba575402417bf715c70c2ed803b3312d5fdb46 100644
+--- a/src/test/java/com/example/playgroundAngular/security/CustomUserDetailsServiceTest.java
++++ b/src/test/java/com/example/playgroundAngular/security/CustomUserDetailsServiceTest.java
+@@ -25,43 +25,43 @@ public class CustomUserDetailsServiceTest {
+     private UserRepository userRepository;
+ 
+     @InjectMocks
+     private CustomUserDetailsService customUserDetailsService;
+ 
+     @Test
+     void loadUserByUsername_ShouldReturnUserDetails_WhenUserExists() {
+ 
+         User user = new User(
+                 "john",
+                 "john@email.com",
+                 "encryptedPass",
+                 Role.ADMIN
+         );
+ 
+         when(userRepository.findByEmail("john@email.com"))
+                 .thenReturn(Optional.of(user));
+ 
+         UserDetails userDetails =
+                 customUserDetailsService.loadUserByUsername("john@email.com");
+ 
+         assertNotNull(userDetails);
+         assertEquals("john@email.com", userDetails.getUsername());
+         assertEquals("encryptedPass", userDetails.getPassword());
+         assertTrue(userDetails.getAuthorities()
+-                .contains(new SimpleGrantedAuthority("ADMIN")));
++                .contains(new SimpleGrantedAuthority("ROLE_ADMIN")));
+ 
+         verify(userRepository).findByEmail("john@email.com");
+     }
+ 
+     @Test
+     void loadUserByUsername_ShouldThrowException_WhenUserNotFound() {
+ 
+         when(userRepository.findByEmail("notfound@email.com"))
+                 .thenReturn(Optional.empty());
+ 
+         assertThrows(UsernameNotFoundException.class,
+                 () -> customUserDetailsService
+                         .loadUserByUsername("notfound@email.com"));
+ 
+         verify(userRepository).findByEmail("notfound@email.com");
+     }
+ }
+ 
