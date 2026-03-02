@@ -10,6 +10,7 @@ import com.example.playgroundAngular.repository.UserRepository;
 import com.example.playgroundAngular.service.UserService;
 import jakarta.transaction.Transactional;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -70,21 +71,21 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public User getUserById(Long id, String currentUsername, String currentRole) {
+    public User getUserById(Long id, String currentUserEmail, String currentRole) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new UserNotFoundException("User not found"));
 
         // control de acceso: propio usuario o ADMIN
-        if (!currentRole.equals("ADMIN") && !user.getEmail().equals(currentUsername)) {
-            throw new InvalidCredentialsException("Forbidden access");
+        if (!"ADMIN".equals(currentRole) && !user.getEmail().equals(currentUserEmail)) {
+            throw new AccessDeniedException("Forbidden access");
         }
 
         return user;
     }
 
     @Override
-    public User updateUser(Long id, UserUpdateRequest request, String currentUsername, String currentRole) {
-        User user = getUserById(id, currentUsername, currentRole);
+    public User updateUser(Long id, UserUpdateRequest request, String currentUserEmail, String currentRole) {
+        User user = getUserById(id, currentUserEmail, currentRole);
 
         // Validar unicidad de email y username
         if (!user.getEmail().equals(request.email()) && userRepository.existsByEmail(request.email())) {
@@ -102,8 +103,8 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public void changePassword(Long id, ChangePasswordRequest request, String currentUsername, String currentRole) {
-        User user = getUserById(id, currentUsername, currentRole);
+    public void changePassword(Long id, ChangePasswordRequest request, String currentUserEmail, String currentRole) {
+        User user = getUserById(id, currentUserEmail, currentRole);
 
         // Validar contraseña actual
         if (!passwordEncoder.matches(request.currentPassword(), user.getPassword())) {
@@ -117,7 +118,7 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public void deleteUser(Long id, String currentRole) {
-        if (!currentRole.equals("ADMIN")) {
+        if (!"ADMIN".equals(currentRole)) {
             throw new InvalidCredentialsException("Only ADMIN can delete users");
         }
 

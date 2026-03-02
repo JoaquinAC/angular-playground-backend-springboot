@@ -47,7 +47,7 @@ public class CustomUserDetailsServiceTest {
         assertEquals("john@email.com", userDetails.getUsername());
         assertEquals("encryptedPass", userDetails.getPassword());
         assertTrue(userDetails.getAuthorities()
-                .contains(new SimpleGrantedAuthority("ADMIN")));
+                .contains(new SimpleGrantedAuthority("ROLE_ADMIN")));
 
         verify(userRepository).findByEmail("john@email.com");
     }
