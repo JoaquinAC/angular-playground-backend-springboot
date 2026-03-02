@@ -1,6 +1,9 @@
 package com.example.playgroundAngular.service.impl;
 import com.example.playgroundAngular.Entity.User;
 import com.example.playgroundAngular.domain.Role;
+import com.example.playgroundAngular.dto.ChangePasswordRequest;
+import com.example.playgroundAngular.dto.UserUpdateRequest;
+import com.example.playgroundAngular.exception.InvalidCredentialsException;
 import com.example.playgroundAngular.exception.UserAlreadyExistsException;
 import com.example.playgroundAngular.exception.UserNotFoundException;
 import com.example.playgroundAngular.repository.UserRepository;
@@ -62,35 +65,65 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public List<User> findAll() {
-        return userRepository.findAll();
+    public List<User> getAllUsers() {
+        return userRepository.findAll(); // controlador controlará que sea ADMIN
     }
 
     @Override
-    public Optional<User> findById(Long id) {
-        return userRepository.findById(id);
-    }
-
-    @Override
-    public User update(Long id, User updatedUser) {
-
-        User existingUser = userRepository.findById(id)
+    public User getUserById(Long id, String currentUsername, String currentRole) {
+        User user = userRepository.findById(id)
                 .orElseThrow(() -> new UserNotFoundException("User not found"));
 
-        existingUser.setUsername(updatedUser.getUsername());
-        existingUser.setEmail(updatedUser.getEmail());
-        existingUser.setPassword(updatedUser.getPassword());
-        existingUser.setRole(updatedUser.getRole());
+        // control de acceso: propio usuario o ADMIN
+        if (!currentRole.equals("ADMIN") && !user.getEmail().equals(currentUsername)) {
+            throw new InvalidCredentialsException("Forbidden access");
+        }
 
-        return userRepository.save(existingUser);
+        return user;
     }
 
     @Override
-    public void delete(Long id) {
-        if (!userRepository.existsById(id)) {
-            throw new UserNotFoundException("User not found");
+    public User updateUser(Long id, UserUpdateRequest request, String currentUsername, String currentRole) {
+        User user = getUserById(id, currentUsername, currentRole);
+
+        // Validar unicidad de email y username
+        if (!user.getEmail().equals(request.email()) && userRepository.existsByEmail(request.email())) {
+            throw new UserAlreadyExistsException("Email already in use");
         }
 
-        userRepository.deleteById(id);
+        if (!user.getUsername().equals(request.username()) && userRepository.existsByUsername(request.username())) {
+            throw new UserAlreadyExistsException("Username already in use");
+        }
+
+        user.setEmail(request.email());
+        user.setUsername(request.username());
+
+        return userRepository.save(user);
+    }
+
+    @Override
+    public void changePassword(Long id, ChangePasswordRequest request, String currentUsername, String currentRole) {
+        User user = getUserById(id, currentUsername, currentRole);
+
+        // Validar contraseña actual
+        if (!passwordEncoder.matches(request.currentPassword(), user.getPassword())) {
+            throw new InvalidCredentialsException("Current password is incorrect");
+        }
+
+        // Guardar nueva contraseña encriptada
+        user.setPassword(passwordEncoder.encode(request.newPassword()));
+        userRepository.save(user);
+    }
+
+    @Override
+    public void deleteUser(Long id, String currentRole) {
+        if (!currentRole.equals("ADMIN")) {
+            throw new InvalidCredentialsException("Only ADMIN can delete users");
+        }
+
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new UserNotFoundException("User not found"));
+
+        userRepository.delete(user);
     }
 }
