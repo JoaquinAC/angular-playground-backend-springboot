@@ -31,3 +31,11 @@ build/
 
 ### VS Code ###
 .vscode/
+*.log
+*.class
+*.jar
+*.war
+.vscode
+.env
+application-dev.yml
+application-prod.yml
