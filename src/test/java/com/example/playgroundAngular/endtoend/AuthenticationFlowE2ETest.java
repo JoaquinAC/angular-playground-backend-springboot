@@ -1,5 +1,6 @@
 package com.example.playgroundAngular.endtoend;
 
+import com.example.playgroundAngular.dto.AuthRequest;
 import com.example.playgroundAngular.dto.LoginRequest;
 import com.example.playgroundAngular.dto.RegisterRequest;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -32,8 +33,7 @@ class AuthenticationFlowE2ETest {
     void fullAuthenticationFlow_ShouldWork() throws Exception {
 
         // 1️⃣ REGISTER
-        RegisterRequest registerRequest =
-                new RegisterRequest("john", "john@email.com", "123456");
+        RegisterRequest registerRequest = new RegisterRequest("john", "john@email.com", "123456");
 
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -41,8 +41,9 @@ class AuthenticationFlowE2ETest {
                 .andExpect(status().isCreated());
 
         // 2️⃣ LOGIN
-        LoginRequest loginRequest =
-                new LoginRequest("john@email.com", "123456");
+        AuthRequest loginRequest = new AuthRequest();
+        loginRequest.setUsername("john@email.com");
+        loginRequest.setPassword("123456");
 
         String loginResponse = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -52,19 +53,16 @@ class AuthenticationFlowE2ETest {
                 .getResponse()
                 .getContentAsString();
 
-        String token = objectMapper
-                .readTree(loginResponse)
-                .get("token")
-                .asText();
+        String token = objectMapper.readTree(loginResponse).get("token").asText();
 
         // 3️⃣ ACCESS PROTECTED ENDPOINT WITH TOKEN
-        mockMvc.perform(get("/api/user/me")
+        mockMvc.perform(get("/api/auth/me")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.username").value("john@email.com"));
 
         // 4️⃣ ACCESS WITHOUT TOKEN
-        mockMvc.perform(get("/api/user/me"))
+        mockMvc.perform(get("/api/auth/me"))
                 .andExpect(status().isUnauthorized());
     }
 }

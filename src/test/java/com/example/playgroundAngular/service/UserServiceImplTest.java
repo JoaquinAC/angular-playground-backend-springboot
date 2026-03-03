@@ -3,7 +3,10 @@ package com.example.playgroundAngular.service;
 
 import com.example.playgroundAngular.Entity.User;
 import com.example.playgroundAngular.domain.Role;
+import com.example.playgroundAngular.dto.ChangePasswordRequest;
 import com.example.playgroundAngular.dto.RegisterRequest;
+import com.example.playgroundAngular.dto.UserUpdateRequest;
+import com.example.playgroundAngular.exception.InvalidCredentialsException;
 import com.example.playgroundAngular.exception.UserAlreadyExistsException;
 import com.example.playgroundAngular.exception.UserNotFoundException;
 import com.example.playgroundAngular.repository.UserRepository;
@@ -24,8 +27,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 //es unit testing
-public class UserServiceImplTest {
-    @ExtendWith(MockitoExtension.class)
+@ExtendWith(MockitoExtension.class)
+class UserServiceImplTest {
 
         @Mock
         private UserRepository userRepository;
@@ -38,132 +41,100 @@ public class UserServiceImplTest {
 
 
     @Test
-    void register_ShouldSaveUser_WhenDataIsValid() {
+    void register_ShouldSaveUserAndEncodePassword_WhenDataIsValid() {
+        when(userRepository.existsByEmail("john@email.com")).thenReturn(false);
+        when(userRepository.existsByUsername("john")).thenReturn(false);
+        when(passwordEncoder.encode("123456")).thenReturn("encryptedPass");
 
-        RegisterRequest request = new RegisterRequest("john", "john@email.com", "1234");
+        userService.register("john", "john@email.com", "123456");
 
-        when(userRepository.existsByEmail(request.email())).thenReturn(false);
-        when(userRepository.existsByUsername(request.username())).thenReturn(false);
-        when(passwordEncoder.encode(request.password())).thenReturn("encryptedPass");
-
-        userService.register(
-                request.username(),
-                request.email(),
-                request.password()
-        );
-
-        verify(passwordEncoder).encode("1234");
+        verify(passwordEncoder).encode("123456");
         verify(userRepository).save(any(User.class));
     }
 
     @Test
     void register_ShouldThrowException_WhenEmailExists() {
 
-        RegisterRequest request = new RegisterRequest("john", "john@email.com", "1234");
-
-        when(userRepository.existsByEmail(request.email())).thenReturn(true);
+        when(userRepository.existsByEmail("john@email.com")).thenReturn(true);
 
         assertThrows(UserAlreadyExistsException.class,
-                () -> userService.register(
-                        request.username(),
-                        request.email(),
-                        request.password()));
+                () -> userService.register("john", "john@email.com", "123456"));
     }
 
     @Test
     void register_ShouldThrowException_WhenUsernameExists() {
 
-        RegisterRequest request = new RegisterRequest("john", "john@email.com", "1234");
+        when(userRepository.existsByEmail("john@email.com")).thenReturn(false);
+        when(userRepository.existsByUsername("john")).thenReturn(true);
 
-        when(userRepository.existsByEmail(request.email())).thenReturn(false);
-        when(userRepository.existsByUsername(request.username())).thenReturn(true);
 
         assertThrows(UserAlreadyExistsException.class,
-                () -> userService.register(
-                        request.username(),
-                        request.email(),
-                        request.password()
-                ));
+                () -> userService.register("john", "john@email.com", "123456"));
     }
 
     @Test
     void register_ShouldHandleDataIntegrityViolationException() {
 
-        RegisterRequest request = new RegisterRequest("john", "john@email.com", "1234");
-
         when(userRepository.existsByEmail(any())).thenReturn(false);
         when(userRepository.existsByUsername(any())).thenReturn(false);
         when(passwordEncoder.encode(any())).thenReturn("encrypted");
 
-        when(userRepository.save(any(User.class)))
-                .thenThrow(DataIntegrityViolationException.class);
+        when(userRepository.save(any(User.class))).thenThrow(DataIntegrityViolationException.class);
 
         assertThrows(UserAlreadyExistsException.class,
-                () -> userService.register(
-                        request.username(),
-                        request.email(),
-                        request.password()
-                ));
+                () -> userService.register("john", "john@email.com", "123456"));
     }
 
     @Test
-    void update_ShouldUpdateUser_WhenUserExists() {
+    void updateUser_ShouldUpdateUser_WhenUserExistsAndOwner() {
+        User existingUser = new User("oldName", "mail@test.com", "pass", Role.GUEST);
+        UserUpdateRequest request = new UserUpdateRequest("newName", "newmail@test.com");
 
-        User existingUser = new User(
-                "oldName",
-                "mail@test.com",
-                "pass",
-                Role.GUEST
-        );
+        when(userRepository.findById(1L)).thenReturn(Optional.of(existingUser));
+        when(userRepository.existsByEmail("newmail@test.com")).thenReturn(false);
+        when(userRepository.existsByUsername("newName")).thenReturn(false);
 
-        User updatedUser = new User(
-                "newName",
-                "newmail@test.com",
-                "newPass",
-                Role.ADMIN
-        );
-
-        when(userRepository.findById(1L))
-                .thenReturn(Optional.of(existingUser));
-
-        userService.update(1L, updatedUser);
+        userService.updateUser(1L, request, "mail@test.com", "GUEST");
 
         verify(userRepository).save(existingUser);
     }
 
     @Test
-    void update_ShouldThrowException_WhenUserNotFound() {
-
-        User updatedUser = new User(
-                "newName",
-                "mail@test.com",
-                "pass",
-                Role.ADMIN
-        );
-
-        when(userRepository.findById(1L))
-                .thenReturn(Optional.empty());
+    void updateUser_ShouldThrowException_WhenUserNotFound() {
+        when(userRepository.findById(1L)).thenReturn(Optional.empty());
+        UserUpdateRequest request = new UserUpdateRequest("newName", "newmail@test.com");
 
         assertThrows(UserNotFoundException.class,
-                () -> userService.update(1L, updatedUser));
+                () -> userService.updateUser(1L, request, "owner@test.com", "GUEST"));
     }
 
     @Test
-    void delete_ShouldDeleteUser_WhenExists() {
+    void changePassword_ShouldThrowException_WhenCurrentPasswordDoesNotMatch() {
+        User user = new User("john", "john@email.com", "encoded-pass", Role.GUEST);
+        ChangePasswordRequest request = new ChangePasswordRequest("wrong", "newPass123");
 
-        when(userRepository.existsById(1L)).thenReturn(true);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("wrong", "encoded-pass")).thenReturn(false);
 
-        userService.delete(1L);
-
-        verify(userRepository).deleteById(1L);
+        assertThrows(InvalidCredentialsException.class,
+                () -> userService.changePassword(1L, request, "john@email.com", "GUEST"));
     }
 
     @Test
-    void delete_ShouldThrowException_WhenUserNotFound() {
+    void deleteUser_ShouldDeleteUser_WhenAdminAndUserExists() {
+        User user = new User("john", "john@email.com", "pass", Role.GUEST);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
 
-        when(userRepository.existsById(1L)).thenReturn(false);
+        userService.deleteUser(1L, "ADMIN");
+
+        verify(userRepository).delete(user);
+    }
+
+    @Test
+    void deleteUser_ShouldThrowException_WhenUserNotFound() {
+        when(userRepository.findById(1L)).thenReturn(Optional.empty());
 
         assertThrows(UserNotFoundException.class,
-                () -> userService.delete(1L));
+                () -> userService.deleteUser(1L, "ADMIN"));
     }
 }
